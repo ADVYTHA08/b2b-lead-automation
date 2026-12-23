@@ -1,109 +1,282 @@
 # B2B Lead Enrichment & Automated Verification Funnel
 
+A Google Sheets and Google Apps Script automation system designed to clean, validate, deduplicate, score, and route B2B leads through an automated verification workflow.
+
+This project was developed as part of the **3SVK Ecosystem Platform – AI Automation & Workflow Engineering Internship, Week 1**.
+
 ## 1. Project Overview
 
-This project implements an automated B2B lead processing workflow using Google Sheets and Google Apps Script.
+The system automates the initial stages of B2B lead management by processing raw lead records and organizing them into structured categories.
 
-The system cleans incoming lead data, validates email addresses, identifies duplicate records, calculates revenue-fit scores, categorizes leads, and creates internal verification records.
+It reduces manual data-cleaning work, identifies duplicate and incomplete records, calculates revenue-fit scores, and maintains a separate verification funnel.
 
-## 2. Technology Stack
+The project uses synthetic demonstration data and does not require real customer information.
 
-- Google Sheets
-- Google Apps Script
-- JavaScript
-- PropertiesService
-- LockService
+## 2. Objectives
 
-## 3. Spreadsheet Structure
+- Clean and standardize incoming B2B lead information.
+- Validate email addresses and business domains.
+- Identify duplicate leads using normalized email and company-domain matching.
+- Calculate revenue-fit scores for lead qualification.
+- Route qualified and incomplete records into separate sheets.
+- Maintain verification and partner-referral touchpoints.
+- Verify public certificate records independently of lead contact information.
+- Implement execution limits, retry handling, and script locking.
 
-| Sheet | Purpose |
+## 3. Technology Stack
+
+| Technology | Purpose |
 |---|---|
-| Raw_Sample_Leads | Stores incoming sample leads |
-| Leads_Master | Existing records for duplicate checking |
-| Clean_Leads | Stores validated and scored leads |
-| Review_Needed | Stores duplicate and incomplete records |
-| Verification_Funnel | Tracks internal verification |
-| Run_Logs | Stores execution information |
-| Outreach_Pitch_Template | Stores outreach planning examples |
-| Testing_Summary | Records test cases and results |
+| Google Sheets | Lead database and reporting |
+| Google Apps Script | Workflow automation |
+| JavaScript | Data processing and business logic |
+| GitHub | Source-code version control |
+| JSON | Public certificate record storage |
+| PropertiesService | Script configuration and execution counters |
+| LockService | Execution locking |
+| UrlFetchApp | External certificate record retrieval |
 
-## 4. Main Features
+## 4. System Architecture
 
-### Data Cleaning
+The workflow follows this general process:
+
+```text
+Raw Sample Leads
+       |
+       v
+Data Cleaning and Validation
+       |
+       v
+Duplicate Detection
+       |
+       v
+Revenue-Fit Scoring
+       |
+       v
+Lead Classification
+       |
+       +--------------------+
+       |                    |
+       v                    v
+  Clean Leads          Review Needed
+       |
+       v
+Verification Funnel
+       |
+       +---------------------------+
+       |                           |
+       v                           v
+Certificate Verification    Partner Referral Tracking
+       |
+       v
+Run Logs and Execution Monitoring
+```
+
+## 5. Google Sheets Structure
+
+The spreadsheet contains seven worksheets.
+
+| Worksheet | Description |
+|---|---|
+| Raw_Sample_Leads | Contains 15 synthetic B2B lead records |
+| Leads_Master | Stores existing records for duplicate comparison |
+| Clean_Leads | Stores accepted and processed leads |
+| Verification_Funnel | Tracks lead verification and referral statuses |
+| Review_Needed | Stores invalid, incomplete, or duplicate records |
+| Run_Logs | Records pipeline execution information |
+| Outreach_Pitch_Template | Provides a structured outreach and pitch template |
+
+### Verification_Funnel Fields
+
+The verification funnel contains:
+
+- Company_Name
+- Lead_Category
+- Verification_Status
+- Touchpoint
+- Last_Updated
+- Certificate_ID
+- Certificate_Status
+- Partner_Referral_Status
+
+Certificate verification and partner-referral tracking are maintained independently.
+
+## 6. Implemented Features
+
+### A. Data Cleaning and Standardization
+
 - Removes unnecessary whitespace.
 - Standardizes company and contact names.
-- Converts emails to lowercase.
-- Checks basic email format.
-- Extracts website domains.
+- Converts email addresses to lowercase.
+- Validates email syntax.
+- Extracts business domains.
 - Identifies common free-email providers.
 
-### Duplicate Detection
-- Checks normalized email addresses.
-- Checks company and domain combinations.
-- Routes duplicate records to the review sheet.
+### B. Duplicate Detection
 
-### Revenue-Fit Scoring
-Calculates a score out of 100 based on:
-- Organization type (40 points maximum).
-- Team size (30 points maximum).
-- Automation readiness (30 points maximum).
+- Matches normalized email addresses against Leads_Master.
+- Checks company and business-domain combinations.
+- Identifies duplicates within the current batch.
+- Routes conflicting records to Review_Needed.
 
-### Lead Categorization
-Assigns one of the following categories:
+### C. Revenue-Fit Scoring
+
+Each lead receives a score from 0 to 100 based on:
+
+| Factor | Maximum Score |
+|---|---:|
+| Organization type | 40 |
+| Team size | 30 |
+| Automation readiness | 30 |
+| **Total** | **100** |
+
+Lead categories include:
+
 - Workshop_Sponsor
 - Workflow_Audit
 - Partner_Referral
 - Needs_Review
 
-### Verification Funnel
-- Creates internal verification records.
-- Tracks status and touchpoints.
-- Excludes contact names and email addresses.
-- Remains separate from public certificate records.
+### D. Verification Funnel
 
-### Reliability
-- Prevents simultaneous executions using LockService.
-- Enforces a daily execution limit.
-- Includes an exponential retry helper.
-- Stores integration configuration using PropertiesService.
-- Logs execution results.
+- Creates verification records for accepted leads.
+- Tracks verification status and touchpoints.
+- Separately tracks partner-referral status.
+- Avoids exposing personal contact information in the verification funnel.
 
-## 5. Testing Results
+### E. Public Certificate Verification
 
-The pipeline was tested using 15 synthetic B2B records.
+A separate `certificates.json` file stores synthetic public certificate records in GitHub.
 
-Latest recorded execution:
-- Total processed: 15
-- Accepted: 13
-- Sent for review: 2
-- Execution duration: approximately 2.784 seconds
-- Execution status: SUCCESS
+The Apps Script implementation:
 
-## 6. Privacy and Compliance
+- Retrieves certificate records from GitHub.
+- Parses the JSON response.
+- Matches certificate IDs.
+- Returns VALID, REVOKED, NOT_FOUND, or INVALID_REQUEST statuses.
+- Uses retry handling for temporary lookup failures.
+- Does not transmit lead contact information during certificate lookup.
 
-- Uses synthetic sample data.
-- Avoids gated scraping.
-- Keeps personal contact information out of the verification funnel.
-- Does not expose API credentials in source code.
-- Separates partner verification from public certificate records.
+### F. Resilience and Execution Safety
 
-## 7. How to Run
+- Uses LockService to protect pipeline execution.
+- Implements a configurable daily execution limit.
+- Uses exponential backoff for retryable external operations.
+- Uses PropertiesService for script configuration and execution counters.
+- Includes error handling and execution logging.
+- Keeps API keys and webhook configuration out of the source code.
 
-1. Open the associated Google Sheet.
-2. Select Extensions → Apps Script.
-3. Open workflow.gs.
-4. Select runTestPipeline().
-5. Click Run.
-6. Inspect the output sheets and Run_Logs.
+## 7. Repository Structure
 
-## 8. Limitations and Future Improvements
+```text
+b2b-lead-automation/
+│
+├── README.md
+├── workflow.gs
+├── TESTING.md
+└── certificates.json
+```
 
-- Email validation checks syntax, not actual mailbox existence.
-- External enrichment APIs and webhooks are not connected.
-- The retry helper is available for future external integrations.
-- The current pipeline does not automatically append accepted records to Leads_Master.
-- Stronger domain validation and expanded automated testing can be added.
+### File Descriptions
 
-## 9. Conclusion
+- `workflow.gs` – Main Google Apps Script implementation.
+- `README.md` – Project overview and setup documentation.
+- `TESTING.md` – Testing scenarios, results, and limitations.
+- `certificates.json` – Separate synthetic public certificate records.
 
-This project demonstrates an automated B2B lead-processing workflow with data cleaning, duplicate detection, revenue-fit scoring, verification tracking, and execution monitoring using Google Sheets and Google Apps Script.
+## 8. Setup and Execution
+
+### Prerequisites
+
+- A Google account.
+- A Google Spreadsheet.
+- Access to Google Apps Script.
+- A GitHub account.
+
+### Setup Instructions
+
+1. Create a Google Spreadsheet.
+2. Create the required seven worksheets.
+3. Add synthetic lead records to Raw_Sample_Leads.
+4. Add existing comparison records to Leads_Master.
+5. Open **Extensions → Apps Script**.
+6. Add the contents of `workflow.gs`.
+7. Save the project.
+8. Run `testConnection()` to check spreadsheet connectivity.
+9. Run `runTestPipeline()` to execute the main workflow.
+10. Run `testCertificateVerification()` to test public certificate lookup.
+11. Run `syncVerificationStatuses()` to update certificate and referral statuses.
+
+Authorize the required Google permissions when prompted.
+
+## 9. Testing and Results
+
+The workflow was tested using 15 synthetic B2B lead records.
+
+### Main Pipeline Execution
+
+| Metric | Result |
+|---|---:|
+| Total records processed | 15 |
+| Accepted leads | 13 |
+| Review records | 2 |
+| Verification funnel records | 13 |
+| Execution status | SUCCESS |
+| Execution duration | Approximately 1.823 seconds |
+
+### Additional Tests
+
+The project includes tests for:
+
+- Spreadsheet connectivity.
+- Data cleaning and validation.
+- Duplicate detection.
+- Revenue-fit scoring.
+- Certificate verification.
+- Certificate edge cases.
+- Daily execution-limit simulation.
+- Exponential backoff retry behaviour.
+- Script execution locking.
+
+Detailed test documentation is available in `TESTING.md`.
+
+## 10. Privacy and Data Handling
+
+- Uses synthetic demonstration lead records.
+- Does not require real customer contact information.
+- Keeps certificate records separate from lead records.
+- Does not include contact names or email addresses in the certificate verification request.
+- Stores integration configuration using Script Properties.
+- Does not publish API keys or credentials in the repository.
+
+## 11. Current Limitations
+
+- Email validation checks syntax and domain format; it does not confirm mailbox existence.
+- Certificate verification checks records in the public demonstration JSON file; it does not independently validate certificates with an issuing institution.
+- Company enrichment through external commercial APIs is not currently integrated.
+- Webhook delivery is not currently implemented.
+- Leads_Master is used for duplicate comparison and is not automatically updated with accepted records.
+- Retry handling is implemented for external certificate retrieval; it is not a general retry system for every spreadsheet operation.
+- The daily execution-limit test is a simulation; the production counter is maintained separately through Script Properties.
+
+## 12. Future Improvements
+
+- Integrate reliable company-enrichment APIs.
+- Add configurable webhook notifications.
+- Improve company-domain and organization validation.
+- Introduce scheduled verification updates.
+- Add automated reporting and dashboard visualizations.
+- Extend integration and failure-recovery testing.
+
+## 13. Conclusion
+
+This project demonstrates an end-to-end B2B lead processing workflow using Google Sheets and Google Apps Script. It combines data cleaning, validation, duplicate detection, revenue-fit scoring, lead routing, public certificate verification, and execution-safety mechanisms.
+
+The modular design provides a foundation for extending the system with external enrichment services, webhook integrations, and more advanced business automation workflows.
+
+---
+
+**Project:** B2B Lead Enrichment & Automated Verification Funnel  
+**Platform:** 3SVK Ecosystem Platform  
+**Internship Track:** AI Automation & Workflow Engineering  
+**Week:** 1
