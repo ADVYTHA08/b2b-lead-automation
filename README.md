@@ -1,3 +1,4 @@
+
 # B2B Lead Enrichment & Automated Verification Funnel
 
 A Google Sheets and Google Apps Script automation project developed as part of the 3SVK Ecosystem Platform internship.
@@ -11,6 +12,7 @@ It uses synthetic demonstration data and keeps lead qualification, partner refer
 ## Features
 
 ### 1. Data Hygiene
+
 - Trims unnecessary whitespace.
 - Standardizes company and contact names.
 - Converts email addresses to lowercase.
@@ -19,30 +21,38 @@ It uses synthetic demonstration data and keeps lead qualification, partner refer
 - Flags free email domains that cannot verify company identity.
 
 ### 2. Duplicate Detection
+
 - Checks normalized email addresses against `Leads_Master`.
 - Checks company and domain combinations.
 - Detects duplicate records within the uploaded batch.
 - Routes duplicate and incomplete records to `Review_Needed`.
 
 ### 3. Revenue-Fit Scoring
+
 Calculates a score from 0–100 using:
+
 - Organization type.
 - Team size.
 - Automation readiness.
 
 Leads are classified into:
+
 - `Workshop_Sponsor`
 - `Workflow_Audit`
 - `Partner_Referral`
 - `Needs_Review`
 
+The scoring logic normalizes organization types to lowercase to ensure consistent scoring regardless of input capitalization.
+
 ### 4. Verification Funnel
+
 - Creates verification records for accepted leads.
 - Tracks partner referral touchpoints independently.
 - Retains certificate-only records even when a lead is under review.
 - Retrieves certificate statuses from a GitHub-hosted JSON file.
 
 ### 5. Resilience and Execution Controls
+
 - Retry mechanism with exponential backoff.
 - Script locking through `LockService`.
 - Daily execution limit.
@@ -66,6 +76,7 @@ Leads are classified into:
 Certificate records are maintained separately in `certificates.json`.
 
 Demo certificate IDs:
+
 - `DEMO-CERT-001`
 - `DEMO-CERT-002`
 - `DEMO-CERT-003`
@@ -88,6 +99,7 @@ Latest successful pipeline execution:
 | Certificates checked | 1 |
 
 Additional tests performed:
+
 - Spreadsheet connection test.
 - Certificate verification test.
 - Certificate edge-case test.
@@ -95,6 +107,7 @@ Additional tests performed:
 - Retry mechanism test.
 - Integration configuration test.
 - Daily execution limit check.
+- Revenue-fit scoring test (5/5 organization types passed).
 - Repeated pipeline execution.
 
 ## Quota and Error Handling
@@ -105,10 +118,12 @@ Additional tests performed:
 - Stores integration settings in Apps Script Script Properties.
 - Logs successful and failed pipeline executions.
 
+The daily-limit guard was tested below the configured limit. Concurrent execution locking is implemented but has not been stress-tested.
+
 ## Current Integration Scope
 
-- GitHub-hosted certificate JSON lookup is implemented.
-- Webhook sending is available through a configurable function.
+- GitHub-hosted certificate JSON lookup is implemented and tested.
+- Webhook sending is available through a configurable function, but successful live delivery has not been demonstrated.
 - External company enrichment requires a separately configured provider and API integration; it is not currently active.
 
 ## Repository Contents
@@ -123,4 +138,4 @@ Only synthetic demonstration data is used. No real customer or personal lead inf
 
 ## Project Status
 
-Core lead-processing and certificate-verification pipeline implemented and tested using synthetic data.
+Core lead-processing and certificate-verification pipeline implemented and tested using synthetic data. The project includes data cleaning, duplicate detection, revenue-fit scoring, lead classification, certificate verification, and execution safeguards.
