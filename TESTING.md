@@ -1,3 +1,4 @@
+
 # Testing Report — B2B Lead Automation
 
 ## 1. Test Environment
@@ -16,6 +17,7 @@
 | Invalid certificate ID | Returns NOT_FOUND | PASS |
 | Empty certificate ID | Returns NOT_ASSIGNED | PASS |
 | Lead classification | Correct category for each score/source | PASS |
+| Revenue-fit scoring | All 5 organization types return expected scores | PASS (5/5) |
 | Retry mechanism | Recovers after simulated failures | PASS |
 | Integration configuration | Reads configured properties | PASS |
 | Daily limit guard | Allows execution below limit | PASS |
@@ -54,6 +56,7 @@ Gamma Systems is retained as a certificate-only verification record. It is not t
 ## 6. Resilience and Execution Controls
 
 Implemented:
+
 - Exponential backoff for external requests.
 - Script locking using LockService.
 - Daily execution limit.
@@ -70,4 +73,4 @@ Note: The daily-limit guard was tested below the configured limit. Concurrent ex
 
 ## 8. Conclusion
 
-The lead-processing and certificate-verification pipeline completed successfully using synthetic demonstration data. Data cleaning, duplicate routing, revenue-fit scoring, lead classification, and certificate verification were tested.
+The lead-processing and certificate-verification pipeline completed successfully using synthetic demonstration data. Data cleaning, duplicate routing, revenue-fit scoring, lead classification, and certificate verification were tested. The scoring tests passed for all five organization types.
