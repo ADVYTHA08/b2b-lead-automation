@@ -34,8 +34,6 @@ const CONFIG = {
     "protonmail.com"
   ],
 
-  // This is a synthetic certificate-only record.
-  // It does NOT make Gamma Systems an accepted lead.
   CERTIFICATE_ONLY_RECORDS: [
     {
       company: "Gamma Systems",
@@ -96,12 +94,14 @@ function ensureHeaders(sheet, headers) {
   if (sheet.getLastRow() === 0) {
     sheet.appendRow(headers);
   } else {
-    const current = sheet.getRange(1, 1, 1, headers.length)
-      .getValues()[0];
+    const current = sheet.getRange(
+      1, 1, 1, headers.length
+    ).getValues()[0];
 
     if (current.join("|") !== headers.join("|")) {
-      sheet.getRange(1, 1, 1, headers.length)
-        .setValues([headers]);
+      sheet.getRange(
+        1, 1, 1, headers.length
+      ).setValues([headers]);
     }
   }
 }
@@ -140,6 +140,7 @@ function isValidEmail(email) {
 
 function getEmailDomain(email) {
   const parts = String(email || "").toLowerCase().split("@");
+
   return parts.length === 2 ? parts[1] : "";
 }
 
@@ -219,16 +220,25 @@ function validateLead(lead) {
 /******************** REVENUE-FIT SCORING ********************/
 
 function calculateRevenueFit(organizationType, teamSize, readiness) {
+
+  // Normalize organization type to lowercase so that
+  // SaaS, Saas, SAAS, EdTech, Edtech, etc. match correctly.
+
   const orgScores = {
-    "SaaS": 35,
-    "EdTech": 30,
-    "Training": 30,
-    "College": 25,
-    "MSME": 20
+    "saas": 35,
+    "edtech": 30,
+    "training": 30,
+    "college": 25,
+    "msme": 20
   };
 
-  const organizationScore =
-    orgScores[titleCase(organizationType)] || 15;
+  const organizationKey = String(organizationType || "")
+    .trim()
+    .toLowerCase();
+
+  const organizationScore = orgScores[organizationKey] || 15;
+
+  // Team-size scoring
 
   const size = Number(teamSize);
 
@@ -244,14 +254,19 @@ function calculateRevenueFit(organizationType, teamSize, readiness) {
     teamScore = 15;
   }
 
+  // Automation-readiness scoring
+
   const readinessScores = {
-    "High": 35,
-    "Medium": 22,
-    "Low": 10
+    "high": 35,
+    "medium": 22,
+    "low": 10
   };
 
-  const readinessScore =
-    readinessScores[titleCase(readiness)] || 10;
+  const readinessKey = String(readiness || "")
+    .trim()
+    .toLowerCase();
+
+  const readinessScore = readinessScores[readinessKey] || 10;
 
   return Math.min(
     100,
@@ -260,7 +275,7 @@ function calculateRevenueFit(organizationType, teamSize, readiness) {
 }
 
 function classifyLead(score, source) {
-  if (titleCase(source) === "Referral") {
+  if (normalizeText(source) === "referral") {
     return "Partner_Referral";
   }
 
@@ -290,10 +305,17 @@ function getMasterRecords() {
   ).getValues();
 }
 
-function findDuplicateReason(lead, masterRecords, seenEmails, seenCompanies) {
+function findDuplicateReason(
+  lead,
+  masterRecords,
+  seenEmails,
+  seenCompanies
+) {
   const email = normalizeText(lead.email);
+
   const companyKey =
-    normalizeText(lead.company) + "|" + normalizeDomain(lead.domain);
+    normalizeText(lead.company) + "|" +
+    normalizeDomain(lead.domain);
 
   for (let i = 0; i < masterRecords.length; i++) {
     const existingEmail = normalizeText(masterRecords[i][2]);
@@ -369,6 +391,7 @@ function cleanLeadRecords() {
   let duplicates = 0;
 
   rawData.forEach(function(row) {
+
     if (row.every(function(value) {
       return String(value).trim() === "";
     })) {
@@ -479,6 +502,7 @@ function createVerificationFunnel() {
   ensureHeaders(funnelSheet, HEADERS.FUNNEL);
 
   // Preserve existing certificate IDs and statuses.
+
   const existingRecords = {};
 
   if (funnelSheet.getLastRow() > 1) {
@@ -515,6 +539,7 @@ function createVerificationFunnel() {
     cleanRows.forEach(function(row) {
       const company = row[0];
       const category = row[9];
+
       const key = normalizeText(company);
       const old = existingRecords[key] || {};
 
@@ -540,6 +565,7 @@ function createVerificationFunnel() {
   }
 
   // Retain independent certificate-only records.
+
   CONFIG.CERTIFICATE_ONLY_RECORDS.forEach(function(record) {
     const key = normalizeText(record.company);
 
@@ -696,7 +722,7 @@ function syncVerificationStatuses() {
 
   let updated = 0;
 
-  data.forEach(function(row, index) {
+  data.forEach(function(row) {
     const certificateId = String(row[5] || "").trim();
 
     if (!certificateId) {
@@ -722,6 +748,7 @@ function sendWebhookNotification(payload) {
 
   if (!settings.webhookUrl) {
     Logger.log("Webhook skipped: URL is not configured.");
+
     return {
       status: "SKIPPED",
       reason: "Webhook URL is not configured"
@@ -765,6 +792,7 @@ function checkDailyLimit() {
   );
 
   const storedDate = properties.getProperty("run_date");
+
   let count = Number(
     properties.getProperty("daily_run_count") || 0
   );
@@ -851,6 +879,7 @@ function testConnection() {
 
 function testCertificateVerification() {
   const result = verifyCertificate("DEMO-CERT-001");
+
   Logger.log(JSON.stringify(result, null, 2));
 }
 
@@ -880,6 +909,49 @@ function testLeadClassification() {
   Logger.log(
     "Low fit: " + classifyLead(40, "LinkedIn")
   );
+}
+
+// Tests organization scoring with different letter cases.
+
+function testRevenueFitScoring() {
+  const tests = [
+    {
+      name: "SaaS",
+      score: calculateRevenueFit("SaaS", 15, "Medium"),
+      expected: 72
+    },
+    {
+      name: "EdTech",
+      score: calculateRevenueFit("Edtech", 35, "High"),
+      expected: 85
+    },
+    {
+      name: "Training",
+      score: calculateRevenueFit("Training", 25, "High"),
+      expected: 85
+    },
+    {
+      name: "College",
+      score: calculateRevenueFit("College", 100, "High"),
+      expected: 90
+    },
+    {
+      name: "MSME",
+      score: calculateRevenueFit("Msme", 8, "Low"),
+      expected: 40
+    }
+  ];
+
+  tests.forEach(function(test) {
+    const result =
+      test.score === test.expected ? "PASS" : "FAIL";
+
+    Logger.log(
+      test.name + " | Actual: " + test.score +
+      " | Expected: " + test.expected +
+      " | " + result
+    );
+  });
 }
 
 function testRetryMechanism() {
