@@ -1,593 +1,159 @@
 
 /************************************************************
- * B2B LEAD ENRICHMENT & AUTOMATED VERIFICATION FUNNEL
- * Project: Week 1 Internship Task
+ * B2B LEAD AUTOMATION & VERIFICATION FUNNEL
+ * Week 1 Internship Task
  *
- * Main workflow:
- * 1. Read raw leads.
- * 2. Clean and normalize the data.
- * 3. Validate required fields.
- * 4. Detect duplicates using Leads_Master and current batch.
- * 5. Calculate revenue-fit score and lead category.
- * 6. Route accepted and rejected records.
- * 7. Create a privacy-preserving verification funnel.
- * 8. Log execution details.
- *
- * Note:
- * Leads_Master is used as a reference sheet. Accepted leads
- * are not automatically appended to it in this demo version.
+ * Uses synthetic/demo data only.
+ * Certificate verification is independent of lead routing.
  ************************************************************/
 
-
-/* ==========================================================
-   1. CONFIGURATION
-   ========================================================== */
-
 const CONFIG = {
-  RAW_SHEET: "Raw_Sample_Leads",
-  CLEAN_SHEET: "Clean_Leads",
-  REVIEW_SHEET: "Review_Needed",
-  MASTER_SHEET: "Leads_Master",
-  FUNNEL_SHEET: "Verification_Funnel",
-  LOG_SHEET: "Run_Logs",
-  DAILY_RUN_LIMIT: 50
+  SHEETS: {
+    RAW: "Raw_Sample_Leads",
+    MASTER: "Leads_Master",
+    CLEAN: "Clean_Leads",
+    REVIEW: "Review_Needed",
+    FUNNEL: "Verification_Funnel",
+    LOGS: "Run_Logs"
+  },
+
+  CERTIFICATE_SOURCE_URL:
+    "https://raw.githubusercontent.com/ADVYTHA08/b2b-lead-automation/main/certificates.json",
+
+  DAILY_LIMIT: 50,
+  MAX_RETRIES: 3,
+
+  FREE_EMAIL_DOMAINS: [
+    "gmail.com",
+    "yahoo.com",
+    "yahoo.co.in",
+    "outlook.com",
+    "hotmail.com",
+    "icloud.com",
+    "rediffmail.com",
+    "protonmail.com"
+  ],
+
+  // This is a synthetic certificate-only record.
+  // It does NOT make Gamma Systems an accepted lead.
+  CERTIFICATE_ONLY_RECORDS: [
+    {
+      company: "Gamma Systems",
+      certificateId: "DEMO-CERT-001"
+    }
+  ]
+};
+
+const HEADERS = {
+  RAW: [
+    "Company_Name", "Contact_Name", "Email", "Root_Domain",
+    "Organization_Type", "Team_Size", "Automation_Readiness",
+    "Lead_Source"
+  ],
+
+  MASTER: [
+    "Company_Name", "Contact_Name", "Email", "Root_Domain"
+  ],
+
+  CLEAN: [
+    "Company_Name", "Contact_Name", "Email", "Root_Domain",
+    "Organization_Type", "Team_Size", "Automation_Readiness",
+    "Lead_Source", "Revenue_Fit_Score", "Lead_Category"
+  ],
+
+  REVIEW: [
+    "Company_Name", "Contact_Name", "Email", "Root_Domain",
+    "Organization_Type", "Team_Size", "Automation_Readiness",
+    "Lead_Source", "Review_Reason"
+  ],
+
+  FUNNEL: [
+    "Company_Name", "Lead_Category", "Verification_Status",
+    "Touchpoint", "Last_Updated", "Certificate_ID",
+    "Certificate_Status", "Partner_Referral_Status"
+  ],
+
+  LOGS: [
+    "Timestamp", "Status", "Message"
+  ]
 };
 
 
-/* ==========================================================
-   2. BASIC CONNECTION AND DATA READING
-   ========================================================== */
+/******************** BASIC HELPERS ********************/
 
-function testConnection() {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
-
-  Logger.log("Project connected successfully!");
-  Logger.log("Spreadsheet: " + ss.getName());
-
-  ss.getSheets().forEach(function(sheet) {
-    Logger.log("Sheet found: " + sheet.getName());
-  });
-}
-
-
-function getRequiredSheet(sheetName) {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
-  const sheet = ss.getSheetByName(sheetName);
+function getSheet(name) {
+  const sheet = SpreadsheetApp.getActiveSpreadsheet()
+    .getSheetByName(name);
 
   if (!sheet) {
-    throw new Error("Required sheet not found: " + sheetName);
+    throw new Error("Missing sheet: " + name);
   }
 
   return sheet;
 }
 
+function ensureHeaders(sheet, headers) {
+  if (sheet.getLastRow() === 0) {
+    sheet.appendRow(headers);
+  } else {
+    const current = sheet.getRange(1, 1, 1, headers.length)
+      .getValues()[0];
 
-function readLeadRecords() {
-  const sheet = getRequiredSheet(CONFIG.RAW_SHEET);
-  const data = sheet.getDataRange().getValues();
-
-  Logger.log("Total rows including header: " + data.length);
-
-  for (let i = 1; i < data.length; i++) {
-    Logger.log(
-      "Company: " + data[i][0] +
-      " | Contact: " + data[i][1] +
-      " | Email: " + data[i][2]
-    );
+    if (current.join("|") !== headers.join("|")) {
+      sheet.getRange(1, 1, 1, headers.length)
+        .setValues([headers]);
+    }
   }
 }
 
-
-/* ==========================================================
-   3. DATA CLEANING AND NORMALIZATION
-   ========================================================== */
-
-function cleanText(value) {
-  if (value === null || value === undefined) {
-    return "";
-  }
-
-  return String(value).trim();
+function normalizeText(value) {
+  return String(value || "").trim().toLowerCase();
 }
 
-
-function toTitleCase(value) {
-  return cleanText(value)
+function titleCase(value) {
+  return String(value || "")
+    .trim()
     .toLowerCase()
-    .replace(/\b\w/g, function(char) {
-      return char.toUpperCase();
+    .replace(/\b[a-z]/g, function(letter) {
+      return letter.toUpperCase();
     });
 }
 
+function normalizeDomain(value) {
+  let domain = String(value || "").trim().toLowerCase();
 
-function normalizeEmail(email) {
-  return cleanText(email).toLowerCase();
-}
-
-
-function extractDomain(website) {
-  let domain = cleanText(website).toLowerCase();
-
-  if (!domain) {
-    return "";
-  }
-
-  // Remove URL protocol.
   domain = domain.replace(/^https?:\/\//, "");
-
-  // Remove www prefix.
   domain = domain.replace(/^www\./, "");
-
-  // Remove paths, query strings and fragments.
-  domain = domain.split(/[/?#]/)[0];
-
-  // Remove port number.
+  domain = domain.split("/")[0];
   domain = domain.split(":")[0];
-
-  // Remove trailing dot.
-  domain = domain.replace(/\.$/, "");
 
   return domain;
 }
 
-
-function isValidDomain(domain) {
-  if (!domain) {
-    return false;
-  }
-
-  const domainPattern =
-    /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/;
-
-  return domainPattern.test(domain);
+function extractRootDomain(value) {
+  return normalizeDomain(value);
 }
-
 
 function isValidEmail(email) {
-  const emailPattern =
-    /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i;
-
-  if (!emailPattern.test(email)) {
-    return false;
-  }
-
-  const emailDomain = email.split("@")[1];
-
-  return isValidDomain(emailDomain);
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 }
 
-
-function testDataCleaning() {
-  Logger.log(toTitleCase("  JOHN SMITH  "));
-  Logger.log(normalizeEmail(" JOHN@ALPHA.COM "));
-  Logger.log(extractDomain("https://www.ALPHA.com/about"));
-  Logger.log(isValidEmail("john@alpha.com"));
+function getEmailDomain(email) {
+  const parts = String(email || "").toLowerCase().split("@");
+  return parts.length === 2 ? parts[1] : "";
 }
 
-
-/* ==========================================================
-   4. FREE EMAIL DOMAIN FILTER
-   ========================================================== */
-
-function isFreeEmailDomain(domain) {
-  const freeDomains = [
-    "gmail.com",
-    "yahoo.com",
-    "outlook.com",
-    "hotmail.com",
-    "icloud.com",
-    "rediffmail.com"
-  ];
-
-  return freeDomains.includes(
-    cleanText(domain).toLowerCase()
+function isFreeEmail(email) {
+  return CONFIG.FREE_EMAIL_DOMAINS.includes(
+    getEmailDomain(email)
   );
 }
 
-
-/* ==========================================================
-   5. COMPANY NORMALIZATION
-   ========================================================== */
-
-function getCompanyKey(company) {
-  return cleanText(company)
-    .toLowerCase()
-    .replace(/[^a-z0-9]/g, "");
-}
-
-
-/* ==========================================================
-   6. REVENUE-FIT SCORING
-   Maximum possible score: 100
-   ========================================================== */
-
-function calculateOrganizationScore(type) {
-  const orgType = cleanText(type).toLowerCase();
-
-  if (
-    orgType.includes("training") ||
-    orgType.includes("workshop")
-  ) {
-    return 40;
-  }
-
-  if (
-    orgType.includes("edtech") ||
-    orgType.includes("college")
-  ) {
-    return 35;
-  }
-
-  if (orgType.includes("saas")) {
-    return 30;
-  }
-
-  if (orgType.includes("msme")) {
-    return 25;
-  }
-
-  return 0;
-}
-
-
-function calculateTeamSizeScore(size) {
-  const teamSize = Number(size);
-
-  if (!Number.isFinite(teamSize) || teamSize <= 0) {
-    return 0;
-  }
-
-  if (teamSize >= 50) return 30;
-  if (teamSize >= 20) return 24;
-  if (teamSize >= 10) return 18;
-
-  return 10;
-}
-
-
-function calculateReadinessScore(readiness) {
-  const level = cleanText(readiness).toLowerCase();
-
-  if (level === "high") return 30;
-  if (level === "medium") return 20;
-  if (level === "low") return 10;
-
-  return 0;
-}
-
-
-function calculateRevenueFitScore(
-  orgType,
-  teamSize,
-  readiness
-) {
-  const organizationScore =
-    calculateOrganizationScore(orgType);
-
-  const teamScore =
-    calculateTeamSizeScore(teamSize);
-
-  const readinessScore =
-    calculateReadinessScore(readiness);
-
-  return organizationScore + teamScore + readinessScore;
-}
-
-
-/* ==========================================================
-   7. LEAD CATEGORY ASSIGNMENT
-   ========================================================== */
-
-function assignLeadCategory(orgType, totalScore) {
-  const type = cleanText(orgType).toLowerCase();
-
-  if (totalScore < 50) {
-    return "Needs_Review";
-  }
-
-  if (
-    type.includes("training") ||
-    type.includes("workshop")
-  ) {
-    return "Workshop_Sponsor";
-  }
-
-  if (
-    type.includes("edtech") ||
-    type.includes("college")
-  ) {
-    return "Partner_Referral";
-  }
-
-  if (
-    type.includes("saas") ||
-    type.includes("msme")
-  ) {
-    return "Workflow_Audit";
-  }
-
-  return "Needs_Review";
-}
-
-
-/* ==========================================================
-   8. LEAD CLEANING, VALIDATION AND DEDUPLICATION
-   ========================================================== */
-
-function cleanLeadRecords() {
-  const rawSheet = getRequiredSheet(CONFIG.RAW_SHEET);
-  const cleanSheet = getRequiredSheet(CONFIG.CLEAN_SHEET);
-  const reviewSheet = getRequiredSheet(CONFIG.REVIEW_SHEET);
-  const masterSheet = getRequiredSheet(CONFIG.MASTER_SHEET);
-
-  const rawData = rawSheet.getDataRange().getValues();
-  const masterData = masterSheet.getDataRange().getValues();
-
-  const cleanedLeads = [];
-  const rejectedLeads = [];
-
-  const existingEmails = new Set();
-  const existingCompanies = new Set();
-
-  // Load existing master records for duplicate checking.
-  for (let i = 1; i < masterData.length; i++) {
-    const email = normalizeEmail(masterData[i][2]);
-
-    const company = getCompanyKey(masterData[i][0]);
-
-    const domain = extractDomain(masterData[i][3]);
-
-    if (email) {
-      existingEmails.add(email);
-    }
-
-    if (
-      company &&
-      isValidDomain(domain) &&
-      !isFreeEmailDomain(domain)
-    ) {
-      existingCompanies.add(company + "|" + domain);
-    }
-  }
-
-  // Process each incoming record.
-  for (let i = 1; i < rawData.length; i++) {
-    const company = toTitleCase(rawData[i][0]);
-    const contact = toTitleCase(rawData[i][1]);
-    const email = normalizeEmail(rawData[i][2]);
-
-    const domain = extractDomain(rawData[i][3]);
-
-    const orgType = cleanText(rawData[i][4]);
-    const teamSize = rawData[i][5];
-    const readiness = cleanText(rawData[i][6]);
-
-    const companyKey = getCompanyKey(company);
-
-    const emailDomain = email.includes("@")
-      ? email.split("@")[1]
-      : "";
-
-    const reasons = [];
-
-    // Required field validation.
-    if (!company) {
-      reasons.push("Missing company name");
-    }
-
-    if (!contact) {
-      reasons.push("Missing contact name");
-    }
-
-    if (!isValidEmail(email)) {
-      reasons.push("Invalid email");
-    }
-
-    if (!orgType) {
-      reasons.push("Missing organization type");
-    }
-
-    if (
-      teamSize === "" ||
-      !Number.isFinite(Number(teamSize)) ||
-      Number(teamSize) <= 0
-    ) {
-      reasons.push("Invalid team size");
-    }
-
-    if (
-      !["high", "medium", "low"].includes(
-        readiness.toLowerCase()
-      )
-    ) {
-      reasons.push("Invalid automation readiness");
-    }
-
-    // Check website domain when a website is provided.
-    if (domain && !isValidDomain(domain)) {
-      reasons.push("Invalid website domain");
-    }
-
-    // Route incomplete or invalid records to review.
-    if (reasons.length > 0) {
-      rejectedLeads.push([
-        company,
-        contact,
-        email,
-        domain,
-        reasons.join("; ")
-      ]);
-
-      continue;
-    }
-
-    // Check duplicates by normalized email.
-    const emailDuplicate = existingEmails.has(email);
-
-    // Check duplicates by company and business domain.
-    const companyDuplicate =
-      domain &&
-      !isFreeEmailDomain(domain) &&
-      existingCompanies.has(companyKey + "|" + domain);
-
-    if (emailDuplicate || companyDuplicate) {
-      rejectedLeads.push([
-        company,
-        contact,
-        email,
-        domain,
-        "Duplicate record"
-      ]);
-
-      continue;
-    }
-
-    // Ignore free-mail domains as company-domain signals.
-    // They are not used for company-domain matching.
-    const score = calculateRevenueFitScore(
-      orgType,
-      teamSize,
-      readiness
-    );
-
-    const category = assignLeadCategory(
-      orgType,
-      score
-    );
-
-    cleanedLeads.push([
-      company,
-      contact,
-      email,
-      domain,
-      orgType,
-      Number(teamSize),
-      readiness,
-      score,
-      category
-    ]);
-
-    // Add accepted record to the in-memory sets.
-    // This also detects duplicates within the current batch.
-    existingEmails.add(email);
-
-    if (
-      domain &&
-      !isFreeEmailDomain(domain)
-    ) {
-      existingCompanies.add(
-        companyKey + "|" + domain
-      );
-    }
-  }
-
-  // Clear old output while preserving the header structure.
-  cleanSheet.clearContents();
-  reviewSheet.clearContents();
-
-  // Write Clean_Leads headers.
-  cleanSheet.getRange(1, 1, 1, 9).setValues([[
-    "Company_Name",
-    "Contact_Name",
-    "Email",
-    "Domain",
-    "Organization_Type",
-    "Team_Size",
-    "Automation_Readiness",
-    "Revenue_Fit_Score",
-    "Lead_Category"
-  ]]);
-
-  // Write Review_Needed headers.
-  reviewSheet.getRange(1, 1, 1, 5).setValues([[
-    "Company_Name",
-    "Contact_Name",
-    "Email",
-    "Domain",
-    "Review_Reason"
-  ]]);
-
-  // Write accepted records.
-  if (cleanedLeads.length > 0) {
-    cleanSheet
-      .getRange(2, 1, cleanedLeads.length, 9)
-      .setValues(cleanedLeads);
-  }
-
-  // Write records requiring review.
-  if (rejectedLeads.length > 0) {
-    reviewSheet
-      .getRange(2, 1, rejectedLeads.length, 5)
-      .setValues(rejectedLeads);
-  }
-
-  Logger.log("New leads: " + cleanedLeads.length);
-  Logger.log("Review records: " + rejectedLeads.length);
-
-  return {
-    processed: Math.max(0, rawData.length - 1),
-    accepted: cleanedLeads.length,
-    review: rejectedLeads.length
-  };
-}
-
-
-/* ==========================================================
-   9. PRIVACY-PRESERVING VERIFICATION FUNNEL
-   No contact names or email addresses are copied here.
-   ========================================================== */
-
-function createVerificationFunnel() {
-  const cleanSheet = getRequiredSheet(CONFIG.CLEAN_SHEET);
-  const funnelSheet = getRequiredSheet(CONFIG.FUNNEL_SHEET);
-
-  const data = cleanSheet.getDataRange().getValues();
-
-  const records = [];
-
-  for (let i = 1; i < data.length; i++) {
-    records.push([
-      data[i][0],
-      data[i][8],
-      "Pending",
-      "Initial Lead Review",
-      new Date()
-    ]);
-  }
-
-  funnelSheet.clearContents();
-
-  funnelSheet.getRange(1, 1, 1, 5).setValues([[
-    "Company_Name",
-    "Lead_Category",
-    "Verification_Status",
-    "Touchpoint",
-    "Last_Updated"
-  ]]);
-
-  if (records.length > 0) {
-    funnelSheet
-      .getRange(2, 1, records.length, 5)
-      .setValues(records);
-  }
-
-  Logger.log(
-    "Verification funnel records created: " +
-    records.length
-  );
-
-  return records.length;
-}
-
-
-/* ==========================================================
-   10. EXECUTION LOGGING
-   ========================================================== */
-
-function logRun(message, status) {
-  const logSheet = getRequiredSheet(CONFIG.LOG_SHEET);
-
-  logSheet.appendRow([
+function logRun(status, message) {
+  const sheet = getSheet(CONFIG.SHEETS.LOGS);
+  ensureHeaders(sheet, HEADERS.LOGS);
+
+  sheet.appendRow([
     new Date(),
     status,
     message
@@ -595,9 +161,599 @@ function logRun(message, status) {
 }
 
 
-/* ==========================================================
-   11. DAILY EXECUTION LIMIT
-   ========================================================== */
+/******************** DATA VALIDATION ********************/
+
+function validateLead(lead) {
+  const reasons = [];
+
+  if (!lead.company) {
+    reasons.push("Company name is missing");
+  }
+
+  if (!lead.contact) {
+    reasons.push("Contact name is missing");
+  }
+
+  if (!lead.email || !isValidEmail(lead.email)) {
+    reasons.push("Invalid or missing email");
+  } else if (isFreeEmail(lead.email)) {
+    reasons.push(
+      "Free email domain cannot verify company identity"
+    );
+  }
+
+  if (!lead.domain) {
+    reasons.push("Company domain is missing");
+  }
+
+  if (
+    lead.email &&
+    isValidEmail(lead.email) &&
+    lead.domain &&
+    !isFreeEmail(lead.email) &&
+    getEmailDomain(lead.email) !== lead.domain
+  ) {
+    reasons.push("Email domain does not match company domain");
+  }
+
+  if (!lead.organizationType) {
+    reasons.push("Organization type is missing");
+  }
+
+  if (
+    lead.teamSize === "" ||
+    isNaN(Number(lead.teamSize)) ||
+    Number(lead.teamSize) < 0
+  ) {
+    reasons.push("Invalid team size");
+  }
+
+  if (!lead.readiness) {
+    reasons.push("Automation readiness is missing");
+  }
+
+  return reasons;
+}
+
+
+/******************** REVENUE-FIT SCORING ********************/
+
+function calculateRevenueFit(organizationType, teamSize, readiness) {
+  const orgScores = {
+    "SaaS": 35,
+    "EdTech": 30,
+    "Training": 30,
+    "College": 25,
+    "MSME": 20
+  };
+
+  const organizationScore =
+    orgScores[titleCase(organizationType)] || 15;
+
+  const size = Number(teamSize);
+
+  let teamScore = 10;
+
+  if (size > 60) {
+    teamScore = 30;
+  } else if (size > 40) {
+    teamScore = 25;
+  } else if (size > 20) {
+    teamScore = 20;
+  } else if (size > 10) {
+    teamScore = 15;
+  }
+
+  const readinessScores = {
+    "High": 35,
+    "Medium": 22,
+    "Low": 10
+  };
+
+  const readinessScore =
+    readinessScores[titleCase(readiness)] || 10;
+
+  return Math.min(
+    100,
+    organizationScore + teamScore + readinessScore
+  );
+}
+
+function classifyLead(score, source) {
+  if (titleCase(source) === "Referral") {
+    return "Partner_Referral";
+  }
+
+  if (score >= 65) {
+    return "Workshop_Sponsor";
+  }
+
+  if (score >= 45) {
+    return "Workflow_Audit";
+  }
+
+  return "Needs_Review";
+}
+
+
+/******************** DUPLICATE DETECTION ********************/
+
+function getMasterRecords() {
+  const sheet = getSheet(CONFIG.SHEETS.MASTER);
+
+  if (sheet.getLastRow() < 2) {
+    return [];
+  }
+
+  return sheet.getRange(
+    2, 1, sheet.getLastRow() - 1, 4
+  ).getValues();
+}
+
+function findDuplicateReason(lead, masterRecords, seenEmails, seenCompanies) {
+  const email = normalizeText(lead.email);
+  const companyKey =
+    normalizeText(lead.company) + "|" + normalizeDomain(lead.domain);
+
+  for (let i = 0; i < masterRecords.length; i++) {
+    const existingEmail = normalizeText(masterRecords[i][2]);
+
+    const existingCompanyKey =
+      normalizeText(masterRecords[i][0]) + "|" +
+      normalizeDomain(masterRecords[i][3]);
+
+    if (email && email === existingEmail) {
+      return "Email already exists in Leads_Master";
+    }
+
+    if (
+      lead.domain &&
+      companyKey === existingCompanyKey
+    ) {
+      return "Company and domain already exist in Leads_Master";
+    }
+  }
+
+  if (email && seenEmails.has(email)) {
+    return "Duplicate email within uploaded batch";
+  }
+
+  if (lead.domain && seenCompanies.has(companyKey)) {
+    return "Duplicate company and domain within uploaded batch";
+  }
+
+  return "";
+}
+
+
+/******************** LEAD CLEANING ********************/
+
+function cleanLeadRecords() {
+  const rawSheet = getSheet(CONFIG.SHEETS.RAW);
+  const cleanSheet = getSheet(CONFIG.SHEETS.CLEAN);
+  const reviewSheet = getSheet(CONFIG.SHEETS.REVIEW);
+
+  ensureHeaders(rawSheet, HEADERS.RAW);
+  ensureHeaders(cleanSheet, HEADERS.CLEAN);
+  ensureHeaders(reviewSheet, HEADERS.REVIEW);
+
+  const lastRow = rawSheet.getLastRow();
+
+  cleanSheet.clearContents();
+  reviewSheet.clearContents();
+
+  cleanSheet.appendRow(HEADERS.CLEAN);
+  reviewSheet.appendRow(HEADERS.REVIEW);
+
+  if (lastRow < 2) {
+    return {
+      processed: 0,
+      accepted: 0,
+      review: 0,
+      duplicates: 0
+    };
+  }
+
+  const rawData = rawSheet.getRange(
+    2, 1, lastRow - 1, HEADERS.RAW.length
+  ).getValues();
+
+  const masterRecords = getMasterRecords();
+
+  const seenEmails = new Set();
+  const seenCompanies = new Set();
+
+  const cleanRows = [];
+  const reviewRows = [];
+
+  let duplicates = 0;
+
+  rawData.forEach(function(row) {
+    if (row.every(function(value) {
+      return String(value).trim() === "";
+    })) {
+      return;
+    }
+
+    const lead = {
+      company: titleCase(row[0]),
+      contact: titleCase(row[1]),
+      email: String(row[2] || "").trim().toLowerCase(),
+      domain: extractRootDomain(row[3]),
+      organizationType: titleCase(row[4]),
+      teamSize: row[5],
+      readiness: titleCase(row[6]),
+      source: titleCase(row[7])
+    };
+
+    const reasons = validateLead(lead);
+
+    const duplicateReason = findDuplicateReason(
+      lead,
+      masterRecords,
+      seenEmails,
+      seenCompanies
+    );
+
+    if (duplicateReason) {
+      reasons.push(duplicateReason);
+      duplicates++;
+    }
+
+    if (lead.email) {
+      seenEmails.add(normalizeText(lead.email));
+    }
+
+    if (lead.domain && lead.company) {
+      seenCompanies.add(
+        normalizeText(lead.company) + "|" +
+        normalizeDomain(lead.domain)
+      );
+    }
+
+    if (reasons.length > 0) {
+      reviewRows.push([
+        lead.company,
+        lead.contact,
+        lead.email,
+        lead.domain,
+        lead.organizationType,
+        lead.teamSize,
+        lead.readiness,
+        lead.source,
+        reasons.join("; ")
+      ]);
+
+      return;
+    }
+
+    const score = calculateRevenueFit(
+      lead.organizationType,
+      lead.teamSize,
+      lead.readiness
+    );
+
+    const category = classifyLead(score, lead.source);
+
+    cleanRows.push([
+      lead.company,
+      lead.contact,
+      lead.email,
+      lead.domain,
+      lead.organizationType,
+      Number(lead.teamSize),
+      lead.readiness,
+      lead.source,
+      score,
+      category
+    ]);
+  });
+
+  if (cleanRows.length > 0) {
+    cleanSheet.getRange(
+      2, 1, cleanRows.length, HEADERS.CLEAN.length
+    ).setValues(cleanRows);
+  }
+
+  if (reviewRows.length > 0) {
+    reviewSheet.getRange(
+      2, 1, reviewRows.length, HEADERS.REVIEW.length
+    ).setValues(reviewRows);
+  }
+
+  return {
+    processed: cleanRows.length + reviewRows.length,
+    accepted: cleanRows.length,
+    review: reviewRows.length,
+    duplicates: duplicates
+  };
+}
+
+
+/******************** VERIFICATION FUNNEL ********************/
+
+function createVerificationFunnel() {
+  const cleanSheet = getSheet(CONFIG.SHEETS.CLEAN);
+  const funnelSheet = getSheet(CONFIG.SHEETS.FUNNEL);
+
+  ensureHeaders(funnelSheet, HEADERS.FUNNEL);
+
+  // Preserve existing certificate IDs and statuses.
+  const existingRecords = {};
+
+  if (funnelSheet.getLastRow() > 1) {
+    const oldRows = funnelSheet.getRange(
+      2, 1,
+      funnelSheet.getLastRow() - 1,
+      HEADERS.FUNNEL.length
+    ).getValues();
+
+    oldRows.forEach(function(row) {
+      const key = normalizeText(row[0]);
+
+      if (key) {
+        existingRecords[key] = {
+          certificateId: row[5] || "",
+          certificateStatus: row[6] || "NOT_ASSIGNED",
+          verificationStatus: row[2] || "Pending",
+          partnerStatus: row[7] || "NOT_APPLICABLE"
+        };
+      }
+    });
+  }
+
+  const output = [];
+  const includedCompanies = new Set();
+
+  if (cleanSheet.getLastRow() > 1) {
+    const cleanRows = cleanSheet.getRange(
+      2, 1,
+      cleanSheet.getLastRow() - 1,
+      HEADERS.CLEAN.length
+    ).getValues();
+
+    cleanRows.forEach(function(row) {
+      const company = row[0];
+      const category = row[9];
+      const key = normalizeText(company);
+      const old = existingRecords[key] || {};
+
+      const isReferral = category === "Partner_Referral";
+
+      output.push([
+        company,
+        category,
+        old.verificationStatus || "Pending",
+        isReferral ? "Partner Referral" : "Initial Lead Review",
+        new Date(),
+        old.certificateId || "",
+        old.certificateStatus || "NOT_ASSIGNED",
+        isReferral
+          ? (old.partnerStatus === "NOT_APPLICABLE"
+              ? "Pending"
+              : old.partnerStatus || "Pending")
+          : "NOT_APPLICABLE"
+      ]);
+
+      includedCompanies.add(key);
+    });
+  }
+
+  // Retain independent certificate-only records.
+  CONFIG.CERTIFICATE_ONLY_RECORDS.forEach(function(record) {
+    const key = normalizeText(record.company);
+
+    if (!includedCompanies.has(key)) {
+      const old = existingRecords[key] || {};
+
+      output.push([
+        record.company,
+        "CERTIFICATE_ONLY",
+        old.verificationStatus || "Pending",
+        "Certificate Verification Only",
+        new Date(),
+        old.certificateId || record.certificateId,
+        old.certificateStatus || "PENDING",
+        "NOT_APPLICABLE"
+      ]);
+
+      includedCompanies.add(key);
+    }
+  });
+
+  funnelSheet.clearContents();
+  funnelSheet.appendRow(HEADERS.FUNNEL);
+
+  if (output.length > 0) {
+    funnelSheet.getRange(
+      2, 1, output.length, HEADERS.FUNNEL.length
+    ).setValues(output);
+  }
+
+  return output.length;
+}
+
+
+/******************** EXTERNAL LOOKUP & RETRIES ********************/
+
+function retryOperation(operation, maxRetries) {
+  const retries = maxRetries || CONFIG.MAX_RETRIES;
+
+  for (let attempt = 0; attempt < retries; attempt++) {
+    try {
+      return operation();
+    } catch (error) {
+      if (attempt === retries - 1) {
+        throw error;
+      }
+
+      const delay = Math.pow(2, attempt) * 1000;
+      Utilities.sleep(delay);
+    }
+  }
+}
+
+function getIntegrationConfig() {
+  const properties = PropertiesService.getScriptProperties();
+
+  return {
+    certificateUrl:
+      properties.getProperty("CERTIFICATE_SOURCE_URL") ||
+      CONFIG.CERTIFICATE_SOURCE_URL,
+
+    apiKey: properties.getProperty("API_KEY") || "",
+
+    webhookUrl: properties.getProperty("WEBHOOK_URL") || ""
+  };
+}
+
+function fetchCertificateRecords() {
+  const settings = getIntegrationConfig();
+
+  if (!settings.certificateUrl) {
+    throw new Error("Certificate source URL is not configured");
+  }
+
+  return retryOperation(function() {
+    const response = UrlFetchApp.fetch(
+      settings.certificateUrl,
+      {
+        method: "get",
+        muteHttpExceptions: true
+      }
+    );
+
+    const statusCode = response.getResponseCode();
+
+    if (statusCode < 200 || statusCode >= 300) {
+      throw new Error(
+        "Certificate source returned HTTP " + statusCode
+      );
+    }
+
+    const parsed = JSON.parse(response.getContentText());
+
+    if (!parsed.records || !Array.isArray(parsed.records)) {
+      throw new Error("Invalid certificates.json format");
+    }
+
+    return parsed.records;
+  });
+}
+
+function verifyCertificate(certificateId) {
+  if (!certificateId) {
+    return {
+      status: "NOT_ASSIGNED",
+      certificate_id: ""
+    };
+  }
+
+  const records = fetchCertificateRecords();
+
+  const match = records.find(function(record) {
+    return String(record.certificate_id).trim() ===
+      String(certificateId).trim();
+  });
+
+  if (!match) {
+    return {
+      status: "NOT_FOUND",
+      certificate_id: certificateId
+    };
+  }
+
+  return {
+    status: match.status || "UNKNOWN",
+    certificate_id: match.certificate_id,
+    program: match.program || "",
+    issuer: match.issuer || "",
+    issue_date: match.issue_date || ""
+  };
+}
+
+function syncVerificationStatuses() {
+  const sheet = getSheet(CONFIG.SHEETS.FUNNEL);
+
+  if (sheet.getLastRow() < 2) {
+    return 0;
+  }
+
+  const records = fetchCertificateRecords();
+
+  const certificateMap = {};
+
+  records.forEach(function(record) {
+    certificateMap[String(record.certificate_id).trim()] =
+      String(record.status || "UNKNOWN").toUpperCase();
+  });
+
+  const data = sheet.getRange(
+    2, 1,
+    sheet.getLastRow() - 1,
+    HEADERS.FUNNEL.length
+  ).getValues();
+
+  let updated = 0;
+
+  data.forEach(function(row, index) {
+    const certificateId = String(row[5] || "").trim();
+
+    if (!certificateId) {
+      row[6] = "NOT_ASSIGNED";
+    } else {
+      row[6] = certificateMap[certificateId] || "NOT_FOUND";
+      updated++;
+    }
+  });
+
+  sheet.getRange(
+    2, 1, data.length, HEADERS.FUNNEL.length
+  ).setValues(data);
+
+  return updated;
+}
+
+
+/******************** OPTIONAL WEBHOOK ********************/
+
+function sendWebhookNotification(payload) {
+  const settings = getIntegrationConfig();
+
+  if (!settings.webhookUrl) {
+    Logger.log("Webhook skipped: URL is not configured.");
+    return {
+      status: "SKIPPED",
+      reason: "Webhook URL is not configured"
+    };
+  }
+
+  return retryOperation(function() {
+    const response = UrlFetchApp.fetch(
+      settings.webhookUrl,
+      {
+        method: "post",
+        contentType: "application/json",
+        payload: JSON.stringify(payload),
+        muteHttpExceptions: true
+      }
+    );
+
+    const code = response.getResponseCode();
+
+    if (code < 200 || code >= 300) {
+      throw new Error("Webhook failed with HTTP " + code);
+    }
+
+    return {
+      status: "SUCCESS",
+      responseCode: code
+    };
+  });
+}
+
+
+/******************** DAILY RUN GUARD ********************/
 
 function checkDailyLimit() {
   const properties = PropertiesService.getScriptProperties();
@@ -608,172 +764,146 @@ function checkDailyLimit() {
     "yyyy-MM-dd"
   );
 
-  const savedDate = properties.getProperty("run_date");
-
-  let runCount = Number(
+  const storedDate = properties.getProperty("run_date");
+  let count = Number(
     properties.getProperty("daily_run_count") || 0
   );
 
-  // Reset count when a new day begins.
-  if (savedDate !== today) {
-    runCount = 0;
+  if (storedDate !== today) {
+    count = 0;
     properties.setProperty("run_date", today);
   }
 
-  if (runCount >= CONFIG.DAILY_RUN_LIMIT) {
-    throw new Error(
-      "Daily execution limit reached."
-    );
+  if (count >= CONFIG.DAILY_LIMIT) {
+    throw new Error("Daily execution limit reached");
   }
 
   properties.setProperty(
     "daily_run_count",
-    String(runCount + 1)
+    String(count + 1)
   );
 }
 
 
-/* ==========================================================
-   12. EXPONENTIAL BACKOFF RETRY HELPER
-   Intended for external API or webhook operations.
-   Not used for spreadsheet writes in this version.
-   ========================================================== */
-
-function retryOperation(operation, maxAttempts) {
-  const attempts = maxAttempts || 3;
-
-  for (let i = 0; i < attempts; i++) {
-    try {
-      return operation();
-
-    } catch (error) {
-      if (i === attempts - 1) {
-        throw error;
-      }
-
-      const delay = Math.pow(2, i) * 1000;
-
-      Logger.log(
-        "Operation failed. Retrying in " +
-        delay + " milliseconds."
-      );
-
-      Utilities.sleep(delay);
-    }
-  }
-}
-
-
-/* ==========================================================
-   13. MAIN TEST PIPELINE
-   LockService prevents overlapping executions.
-   ========================================================== */
+/******************** MAIN PIPELINE ********************/
 
 function runTestPipeline() {
   const lock = LockService.getScriptLock();
 
-  let lockAcquired = false;
+  if (!lock.tryLock(10000)) {
+    throw new Error(
+      "Another pipeline execution is already running"
+    );
+  }
 
-  const startTime = new Date();
+  const start = new Date();
 
   try {
-    // Prevent two executions from running together.
-    if (!lock.tryLock(10000)) {
-      logRun(
-        "Another execution is already running.",
-        "BLOCKED"
-      );
-
-      return;
-    }
-
-    lockAcquired = true;
-
-    // Check the daily execution limit.
     checkDailyLimit();
 
-    // Run the cleaning and validation process.
-    const result = cleanLeadRecords();
+    const cleaning = cleanLeadRecords();
 
-    // Create verification funnel records.
     const funnelCount = createVerificationFunnel();
 
+    const verificationCount = syncVerificationStatuses();
+
     const duration =
-      (new Date() - startTime) / 1000;
+      (new Date().getTime() - start.getTime()) / 1000;
 
-    const summary =
-      "Processed: " + result.processed +
-      " | Accepted: " + result.accepted +
-      " | Review: " + result.review +
+    const message =
+      "Processed: " + cleaning.processed +
+      " | Accepted: " + cleaning.accepted +
+      " | Review: " + cleaning.review +
+      " | Duplicates: " + cleaning.duplicates +
       " | Funnel records: " + funnelCount +
-      " | Duration: " + duration + " seconds";
+      " | Certificates checked: " + verificationCount +
+      " | Duration: " + duration.toFixed(2) + " seconds";
 
-    logRun(summary, "SUCCESS");
+    Logger.log(message);
+    logRun("SUCCESS", message);
 
-    Logger.log("Pipeline completed successfully.");
-    Logger.log(summary);
+    return message;
 
   } catch (error) {
     Logger.log("Pipeline failed: " + error.message);
-
-    try {
-      logRun(error.message, "ERROR");
-    } catch (loggingError) {
-      Logger.log(
-        "Could not write error log: " +
-        loggingError.message
-      );
-    }
+    logRun("ERROR", error.message);
+    throw error;
 
   } finally {
-    // Always release the lock after execution.
-    if (lockAcquired) {
-      lock.releaseLock();
-    }
+    lock.releaseLock();
   }
 }
 
 
-/* ==========================================================
-   14. INTEGRATION CONFIGURATION
-   API keys and webhook URLs are stored in Script Properties.
-   Placeholder values are treated as not configured.
-   ========================================================== */
+/******************** TEST FUNCTIONS ********************/
 
-function getIntegrationConfig() {
-  const properties = PropertiesService.getScriptProperties();
+function testConnection() {
+  const spreadsheet =
+    SpreadsheetApp.getActiveSpreadsheet();
 
-  const apiKey = cleanText(
-    properties.getProperty("API_KEY")
-  );
-
-  const webhookUrl = cleanText(
-    properties.getProperty("WEBHOOK_URL")
-  );
-
-  return {
-    apiKey:
-      apiKey && apiKey !== "NOT_CONFIGURED"
-        ? apiKey
-        : "",
-
-    webhookUrl:
-      webhookUrl && webhookUrl !== "NOT_CONFIGURED"
-        ? webhookUrl
-        : ""
-  };
+  Logger.log({
+    spreadsheet: spreadsheet.getName(),
+    sheets: spreadsheet.getSheets().map(function(sheet) {
+      return sheet.getName();
+    })
+  });
 }
 
+function testCertificateVerification() {
+  const result = verifyCertificate("DEMO-CERT-001");
+  Logger.log(JSON.stringify(result, null, 2));
+}
 
-function validateIntegrationConfig() {
-  const config = getIntegrationConfig();
-
+function testCertificateEdgeCases() {
   Logger.log(
-    "API key configured: " + Boolean(config.apiKey)
+    JSON.stringify(verifyCertificate("INVALID-DEMO-ID"), null, 2)
   );
 
   Logger.log(
-    "Webhook URL configured: " +
-    Boolean(config.webhookUrl)
+    JSON.stringify(verifyCertificate(""), null, 2)
   );
+}
+
+function testLeadClassification() {
+  Logger.log(
+    "Referral: " + classifyLead(90, "Referral")
+  );
+
+  Logger.log(
+    "High fit: " + classifyLead(85, "Website")
+  );
+
+  Logger.log(
+    "Medium fit: " + classifyLead(55, "LinkedIn")
+  );
+
+  Logger.log(
+    "Low fit: " + classifyLead(40, "LinkedIn")
+  );
+}
+
+function testRetryMechanism() {
+  let attempts = 0;
+
+  const result = retryOperation(function() {
+    attempts++;
+
+    if (attempts < 3) {
+      throw new Error("Simulated temporary failure");
+    }
+
+    return "Success on attempt " + attempts;
+  });
+
+  Logger.log(result);
+}
+
+function testIntegrationConfiguration() {
+  const settings = getIntegrationConfig();
+
+  Logger.log({
+    certificateUrlConfigured: !!settings.certificateUrl,
+    apiKeyConfigured: !!settings.apiKey,
+    webhookConfigured: !!settings.webhookUrl
+  });
 }
