@@ -1,0 +1,25 @@
+{
+  "records": [
+    {
+      "certificate_id": "DEMO-CERT-001",
+      "program": "AI Automation Workshop",
+      "issuer": "Demo Training Institute",
+      "issue_date": "2026-11-15",
+      "status": "VALID"
+    },
+    {
+      "certificate_id": "DEMO-CERT-002",
+      "program": "Workflow Engineering Program",
+      "issuer": "Demo Technology Academy",
+      "issue_date": "2026-10-20",
+      "status": "VALID"
+    },
+    {
+      "certificate_id": "DEMO-CERT-003",
+      "program": "Business Process Automation",
+      "issuer": "Demo Skills Centre",
+      "issue_date": "2026-09-10",
+      "status": "REVOKED"
+    }
+  ]
+}
