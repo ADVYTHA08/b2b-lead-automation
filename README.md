@@ -280,3 +280,4 @@ The modular design provides a foundation for extending the system with external 
 **Platform:** 3SVK Ecosystem Platform  
 **Internship Track:** AI Automation & Workflow Engineering  
 **Week:** 1
+
