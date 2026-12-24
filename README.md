@@ -139,3 +139,6 @@ Only synthetic demonstration data is used. No real customer or personal lead inf
 ## Project Status
 
 Core lead-processing and certificate-verification pipeline implemented and tested using synthetic data. The project includes data cleaning, duplicate detection, revenue-fit scoring, lead classification, certificate verification, and execution safeguards.
+## Demo Google Sheet
+
+[View B2B Lead Automation - Week1](https://docs.google.com/spreadsheets/d/1Kx1jSFrdhYiIeDSacqk8hRhFpENTYnZqPxK30IGvAtQ/edit?usp=sharing)
