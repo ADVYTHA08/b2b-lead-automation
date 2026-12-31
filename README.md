@@ -1,3 +1,5 @@
+
+
 # B2B Lead Enrichment & Automated Verification Funnel
 
 A Google Sheets and Google Apps Script automation project developed as part of the 3SVK Ecosystem Platform internship.
@@ -65,7 +67,6 @@ The scoring logic normalizes organization types to lowercase to ensure consisten
 - Daily execution limit.
 - Integration configuration through `PropertiesService`.
 - Execution logs and error handling.
-- Retry handling for certificate-source requests.
 
 ## 2. Google Sheets Structure
 
@@ -112,11 +113,11 @@ Additional tests performed:
 - Certificate verification test.
 - Certificate edge-case test.
 - Lead classification test.
-- Retry mechanism test.
 - Integration configuration test.
 - Daily execution limit check.
 - Revenue-fit scoring test (5/5 organization types passed).
 - Repeated pipeline execution.
+- Retry mechanism test.
 
 ## 5. Quota and Error Handling
 
@@ -335,7 +336,7 @@ The implementation includes:
 
 ### Dry-Run Configuration
 
-```text
+```javascript
 DRY_RUN = true
 ```
 
@@ -424,10 +425,11 @@ External webhook deployment and HTTP testing, as well as exponential-backoff ret
 
 ## Demo Google Sheet
 
-[View B2B Lead Automation - Week 1](https://docs.google.com/spreadsheets/d/1Kx1jSFrdhYiIeDSacqk8hRhFpENTYnZqPxK30IGvAtQ/edit?usp=sharing)
+[View B2B Lead Automation Demo](https://docs.google.com/spreadsheets/d/1Kx1jSFrdhYiIeDSacqk8hRhFpENTYnZqPxK30IGvAtQ/edit?usp=sharing)
 
 ## Source Code
 
 - [Week 1 – workflow.gs](https://github.com/ADVYTHA08/b2b-lead-automation/blob/main/workflow.gs)
 - [Week 2 – outreach_webhook_engine.gs](https://github.com/ADVYTHA08/b2b-lead-automation/blob/main/outreach_webhook_engine.gs)
 - [GitHub Repository](https://github.com/ADVYTHA08/b2b-lead-automation)
+
