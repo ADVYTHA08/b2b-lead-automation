@@ -117,7 +117,6 @@ Additional tests performed:
 - Daily execution limit check.
 - Revenue-fit scoring test (5/5 organization types passed).
 - Repeated pipeline execution.
-- Retry mechanism test.
 
 ## 5. Quota and Error Handling
 
