@@ -1,17 +1,25 @@
-
 # B2B Lead Enrichment & Automated Verification Funnel
 
 A Google Sheets and Google Apps Script automation project developed as part of the 3SVK Ecosystem Platform internship.
 
 ## Project Overview
 
-This project automates B2B lead cleaning, validation, duplicate detection, revenue-fit scoring, lead classification, and certificate verification.
+This project automates B2B lead cleaning, validation, duplicate detection, revenue-fit scoring, lead classification, certificate verification, and outreach management.
 
-It uses synthetic demonstration data and keeps lead qualification, partner referral tracking, and certificate verification as separate processes.
+It uses synthetic demonstration data and keeps lead qualification, partner referral tracking, certificate verification, and outreach operations as separate processes.
 
-## Features
+The project was developed in two stages:
 
-### 1. Data Hygiene
+- **Week 1:** B2B Lead Enrichment & Automated Verification Funnel.
+- **Week 2:** Automated Outreach Dispatch, Webhook Ingestion & SLA Escalation Engine.
+
+---
+
+# Week 1 – B2B Lead Enrichment & Automated Verification Funnel
+
+## 1. Features
+
+### 1.1 Data Hygiene
 
 - Trims unnecessary whitespace.
 - Standardizes company and contact names.
@@ -20,14 +28,14 @@ It uses synthetic demonstration data and keeps lead qualification, partner refer
 - Extracts and normalizes company domains.
 - Flags free email domains that cannot verify company identity.
 
-### 2. Duplicate Detection
+### 1.2 Duplicate Detection
 
 - Checks normalized email addresses against `Leads_Master`.
 - Checks company and domain combinations.
 - Detects duplicate records within the uploaded batch.
 - Routes duplicate and incomplete records to `Review_Needed`.
 
-### 3. Revenue-Fit Scoring
+### 1.3 Revenue-Fit Scoring
 
 Calculates a score from 0–100 using:
 
@@ -44,34 +52,34 @@ Leads are classified into:
 
 The scoring logic normalizes organization types to lowercase to ensure consistent scoring regardless of input capitalization.
 
-### 4. Verification Funnel
+### 1.4 Verification Funnel
 
 - Creates verification records for accepted leads.
 - Tracks partner referral touchpoints independently.
 - Retains certificate-only records even when a lead is under review.
 - Retrieves certificate statuses from a GitHub-hosted JSON file.
 
-### 5. Resilience and Execution Controls
+### 1.5 Resilience and Execution Controls
 
-- Retry mechanism with exponential backoff.
 - Script locking through `LockService`.
 - Daily execution limit.
 - Integration configuration through `PropertiesService`.
 - Execution logs and error handling.
+- Retry handling for configured external requests, where implemented.
 
-## Google Sheets Structure
+## 2. Google Sheets Structure
 
 | Sheet | Purpose |
 |---|---|
-| Raw_Sample_Leads | Synthetic input records |
-| Leads_Master | Existing lead records |
-| Clean_Leads | Valid, nonduplicate leads |
-| Review_Needed | Invalid, incomplete, and duplicate records |
-| Verification_Funnel | Lead and certificate tracking |
-| Run_Logs | Pipeline execution history |
-| Outreach_Pitch_Template | Outreach planning template |
+| `Raw_Sample_Leads` | Synthetic input records |
+| `Leads_Master` | Existing lead records |
+| `Clean_Leads` | Valid, nonduplicate leads |
+| `Review_Needed` | Invalid, incomplete, and duplicate records |
+| `Verification_Funnel` | Lead and certificate tracking |
+| `Run_Logs` | Pipeline execution history |
+| `Outreach_Pitch_Template` | Reusable outreach planning templates |
 
-## Certificate Verification
+## 3. Certificate Verification
 
 Certificate records are maintained separately in `certificates.json`.
 
@@ -85,7 +93,7 @@ The pipeline retrieves certificate records from the configured GitHub raw JSON U
 
 Certificate verification is independent of lead acceptance and partner referral status.
 
-## Testing Results
+## 4. Week 1 Testing Results
 
 Latest successful pipeline execution:
 
@@ -110,50 +118,35 @@ Additional tests performed:
 - Revenue-fit scoring test (5/5 organization types passed).
 - Repeated pipeline execution.
 
-## Quota and Error Handling
+## 5. Quota and Error Handling
 
 - Uses a daily execution limit of 50 pipeline runs.
-- Uses `LockService` to prevent overlapping pipeline executions.
-- Uses exponential backoff for certificate-source requests and configured webhook requests.
+- Uses `LockService` to reduce overlapping pipeline execution conflicts.
 - Stores integration settings in Apps Script Script Properties.
 - Logs successful and failed pipeline executions.
 
 The daily-limit guard was tested below the configured limit. Concurrent execution locking is implemented but has not been stress-tested.
 
-## Current Integration Scope
+## 6. Current Integration Scope
 
 - GitHub-hosted certificate JSON lookup is implemented and tested.
 - Webhook sending is available through a configurable function, but successful live delivery has not been demonstrated.
 - External company enrichment requires a separately configured provider and API integration; it is not currently active.
 
-## Repository Contents
+---
 
-- `workflow.gs` — Google Apps Script implementation.
-- `certificates.json` — Synthetic certificate records.
-- `TESTING.md` — Test procedures and results.
-
-## Data Privacy
-
-Only synthetic demonstration data is used. No real customer or personal lead information is included.
-
-## Project Status
-
-Core lead-processing and certificate-verification pipeline implemented and tested using synthetic data. The project includes data cleaning, duplicate detection, revenue-fit scoring, lead classification, certificate verification, and execution safeguards.
-## Demo Google Sheet
-
-[View B2B Lead Automation - Week1](https://docs.google.com/spreadsheets/d/1Kx1jSFrdhYiIeDSacqk8hRhFpENTYnZqPxK30IGvAtQ/edit?usp=sharing)
-## Week 2 – Automated Outreach Dispatch, Webhook Ingestion & SLA Escalation Engine
+# Week 2 – Automated Outreach Dispatch, Webhook Ingestion & SLA Escalation Engine
 
 **Task ID:** `TSK-FACFFF7F`  
 **Category:** AI Automation & Workflow Engineering
 
-### 1. Overview
+## 1. Overview
 
 Week 2 extends the Week 1 B2B Lead Automation Pipeline by introducing an automated outreach management system with queue-based dispatch, webhook event processing, and Service Level Agreement (SLA) monitoring.
 
-The system identifies eligible leads, prepares personalized outreach messages using existing templates, tracks outreach status, processes incoming partner events, and flags leads that do not receive a response within 48 hours.
+The system identifies eligible leads, prepares personalized outreach messages using existing templates, tracks outreach status, processes incoming partner events, and flags leads that do not receive a qualifying response within 48 hours.
 
-### 2. Objectives
+## 2. Objectives
 
 - Automate outreach preparation for qualified leads.
 - Prevent duplicate queue entries using unique Lead IDs.
@@ -163,48 +156,48 @@ The system identifies eligible leads, prepares personalized outreach messages us
 - Detect 48-hour SLA breaches and create escalation records.
 - Maintain execution logs for monitoring and debugging.
 
-### 3. Architecture and Workflow
+## 3. Architecture and Workflow
 
 ```text
-                 Clean_Leads
-                      |
-                      v
-             Lead Eligibility Check
-                Score >= 70
-                      |
-                      v
-             Outreach Queue Creation
-                      |
-                      v
-              Template Selection
-                      |
-                      v
-              Outreach Dispatch
-                /          \
-           DRY_RUN       Live Mode
-              |              |
-         Log Simulation   Send Email
-                \          /
-                      |
-                      v
-             Outreach Status Tracking
-                      |
-          +-----------+-----------+
-          |                       |
-          v                       v
-    Webhook Ingestion       SLA Monitoring
-          |                       |
-    Token Validation        48-Hour Check
-          |                       |
-    Event Processing         Escalations
-          |                       |
-          +-----------+-----------+
-                      |
-                      v
-                 Run Logs
+                    Clean_Leads
+                         |
+                         v
+                Lead Eligibility Check
+                    Score >= 70
+                         |
+                         v
+              Outreach Queue Creation
+                         |
+                         v
+                 Template Selection
+                         |
+                         v
+                 Outreach Dispatch
+                   /           \
+              DRY_RUN         Live Mode
+                 |                |
+          Log Simulation      Send Email
+                   \           /
+                         |
+                         v
+              Outreach Status Tracking
+                         |
+              +----------+----------+
+              |                     |
+              v                     v
+       Webhook Ingestion       SLA Monitoring
+              |                     |
+       Token Validation        48-Hour Check
+              |                     |
+       Event Processing         Escalations
+              |                     |
+              +----------+----------+
+                         |
+                         v
+                     Run Logs
 ```
 
-### 4. Main Components
+## 4. Main Components
 
 | Component | Description |
 |---|---|
@@ -217,7 +210,7 @@ The system identifies eligible leads, prepares personalized outreach messages us
 | `w2SendEscalationDigest()` | Prepares or sends an escalation summary. |
 | `w2InstallSlaTrigger()` | Installs an hourly SLA monitoring trigger. |
 
-### 5. Lead Eligibility and State Tracking
+## 5. Lead Eligibility and State Tracking
 
 A lead is eligible for outreach when:
 
@@ -227,17 +220,23 @@ A lead is eligible for outreach when:
 - Outreach status is `NEW`.
 - The lead has not already been added to the outreach queue.
 
-The system tracks outreach using statuses such as:
+The outreach lifecycle is tracked using the following states:
 
-`NEW → QUEUED → DISPATCHED → REPLIED`
+```text
+NEW → QUEUED → DISPATCHED → REPLIED
+```
 
-Leads that exceed the 48-hour response SLA can be marked:
+A lead that does not receive a qualifying response within 48 hours can transition to:
 
-`DISPATCHED → ESCALATED`
+```text
+DISPATCHED → ESCALATED
+```
 
-The system also records response events such as meeting bookings and email bounces.
+Webhook events such as `partner_reply` and `meeting_booked` update the lead response status to `REPLIED`.
 
-### 6. Google Sheets Structure
+Bounce events are recorded separately using the `BOUNCED` response status.
+
+## 6. Google Sheets Structure
 
 The Week 2 implementation uses the following sheets:
 
@@ -259,7 +258,7 @@ Additional tracking columns in `Clean_Leads` include:
 - `Response_Status`
 - `Last_Event_ID`
 
-### 7. Webhook Integration
+## 7. Webhook Integration
 
 The `doPost(e)` function accepts JSON webhook requests.
 
@@ -273,7 +272,7 @@ The endpoint validates a shared secret token stored in Google Apps Script Proper
 
 It also checks event IDs to prevent processing the same event more than once.
 
-**Sample webhook JSON:**
+### Sample Webhook JSON
 
 ```json
 {
@@ -284,9 +283,11 @@ It also checks event IDs to prevent processing the same event more than once.
 }
 ```
 
-Replace `YOUR_WEBHOOK_TOKEN` with the value stored in the Apps Script property `WEBHOOK_TOKEN`. Never publish the actual token in this repository.
+Replace `YOUR_WEBHOOK_TOKEN` with the value stored in the Apps Script property `WEBHOOK_TOKEN`.
 
-**Sample cURL request:**
+**Never publish the actual webhook token in this repository.**
+
+### Sample cURL Request
 
 ```bash
 curl -X POST "YOUR_DEPLOYED_WEB_APP_URL" \
@@ -301,7 +302,9 @@ curl -X POST "YOUR_DEPLOYED_WEB_APP_URL" \
 
 Replace the URL with the deployed Google Apps Script Web App URL.
 
-### 8. SLA Escalation
+**Deployment status:** Webhook processing has been tested internally using synthetic events. External HTTP delivery has not yet been independently verified.
+
+## 8. SLA Escalation
 
 The SLA monitoring function checks leads that have been dispatched but have not received a qualifying response within 48 hours.
 
@@ -315,7 +318,9 @@ When a breach is detected:
 
 An hourly time-driven trigger is configured for automated monitoring.
 
-### 9. Safety and Reliability
+The SLA simulation was tested using temporary synthetic data, and the original lead data was restored after testing.
+
+## 9. Safety and Reliability
 
 The implementation includes:
 
@@ -328,21 +333,27 @@ The implementation includes:
 - Execution metrics and error logging.
 - A configurable dry-run mode.
 
-**Dry-run configuration:**
+### Dry-Run Configuration
 
 ```text
 DRY_RUN = true
 ```
 
-When dry-run mode is enabled, outreach dispatch is simulated and no real emails are sent. The simulation is recorded in the queue using `DRY_RUN_SIMULATED`.
+When dry-run mode is enabled, outreach dispatch is simulated and no real emails are sent.
 
-The current implementation does not yet include exponential-backoff retries or a completed external webhook deployment test. Live email dispatch is not enabled for the reported tests.
+The simulation is recorded in the queue using:
 
-### 10. Testing and Results
+```text
+DRY_RUN_SIMULATED
+```
+
+The current Week 2 implementation does not yet include exponential-backoff retries. Email sending is not blindly retried because an uncertain send result could lead to duplicate emails.
+
+## 10. Testing and Results
 
 The implementation was tested using synthetic lead and webhook data.
 
-**Lead processing results:**
+### Lead Processing Results
 
 | Metric | Result |
 |---|---:|
@@ -354,7 +365,7 @@ The implementation was tested using synthetic lead and webhook data.
 | Dispatch failures | 0 |
 | Real emails sent | 0 |
 
-**Functional tests performed:**
+### Functional Tests Performed
 
 | Test | Result |
 |---|---|
@@ -368,22 +379,55 @@ The implementation was tested using synthetic lead and webhook data.
 | Original test data restoration | PASS |
 | Hourly SLA trigger configuration | PASS – trigger already existed |
 
-The webhook and SLA tests used temporary synthetic test data. Original lead data was restored after testing.
+The dispatch tests were performed with `DRY_RUN = true`. The nine eligible leads were marked as simulated dispatches, and no real emails were sent.
 
-### 11. Limitations and Future Improvements
+Webhook and SLA functionality were validated using internal synthetic test functions. External webhook delivery and duplicate-event rejection through an HTTP request have not yet been independently verified.
+
+## 11. Limitations and Future Improvements
 
 - Deploy the webhook as a Google Apps Script Web App and perform an external HTTP integration test.
 - Test duplicate webhook event rejection through an external request.
 - Implement exponential-backoff retries for safe retryable operations.
 - Add monitoring and notification improvements for production usage.
 - Perform controlled live-email testing only after explicit configuration and authorization.
+- Add additional integration providers for external company enrichment.
 
-### 12. Conclusion
+## 12. Conclusion
 
 Week 2 extends the original B2B lead automation workflow with outreach queue management, dry-run dispatch, webhook-based event processing, and SLA escalation monitoring.
 
-The implementation successfully processed nine eligible leads in dry-run mode, simulated partner reply handling, and validated SLA breach detection. It also maintains execution records and protects against duplicate queue entries and webhook events.
+The implementation successfully processed nine eligible leads in dry-run mode, simulated partner reply handling, and validated SLA breach detection.
 
-**Source Code:** [Week 2 – outreach_webhook_engine.gs](https://github.com/ADVYTHA08/b2b-lead-automation/blob/main/outreach_webhook_engine.gs)
+It also maintains execution records and protects against duplicate queue entries and webhook events through its tracking and validation mechanisms.
 
-**Repository:** [B2B Lead Automation](https://github.com/ADVYTHA08/b2b-lead-automation)
+---
+
+# Repository Contents
+
+- `workflow.gs` — Week 1 lead enrichment and verification implementation.
+- `outreach_webhook_engine.gs` — Week 2 outreach dispatch, webhook ingestion, and SLA escalation implementation.
+- `certificates.json` — Synthetic certificate records.
+- `TESTING.md` — Test procedures, execution results, and validation notes.
+- `README.md` — Project overview, architecture, configuration, and usage documentation.
+
+# Data Privacy
+
+Only synthetic demonstration data is used. No real customer or personal lead information is included.
+
+# Project Status
+
+The project implements the core lead-processing and certificate-verification pipeline from Week 1 and the outreach queue management, dry-run dispatch, webhook event processing, and SLA escalation components from Week 2.
+
+Core functionality has been tested using synthetic data.
+
+External webhook deployment and HTTP testing, as well as exponential-backoff retries for Week 2, remain future improvements.
+
+## Demo Google Sheet
+
+[View B2B Lead Automation - Week 1](https://docs.google.com/spreadsheets/d/1Kx1jSFrdhYiIeDSacqk8hRhFpENTYnZqPxK30IGvAtQ/edit?usp=sharing)
+
+## Source Code
+
+- [Week 1 – workflow.gs](https://github.com/ADVYTHA08/b2b-lead-automation/blob/main/workflow.gs)
+- [Week 2 – outreach_webhook_engine.gs](https://github.com/ADVYTHA08/b2b-lead-automation/blob/main/outreach_webhook_engine.gs)
+- [GitHub Repository](https://github.com/ADVYTHA08/b2b-lead-automation)
