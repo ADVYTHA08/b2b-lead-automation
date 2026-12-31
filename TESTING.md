@@ -1,4 +1,3 @@
-
 # Testing Report — B2B Lead Automation
 
 ## 1. Test Environment
@@ -74,6 +73,7 @@ Note: The daily-limit guard was tested below the configured limit. Concurrent ex
 ## 8. Conclusion
 
 The lead-processing and certificate-verification pipeline completed successfully using synthetic demonstration data. Data cleaning, duplicate routing, revenue-fit scoring, lead classification, and certificate verification were tested. The scoring tests passed for all five organization types.
+
 ---
 
 # 9. Week 2 — Outreach Dispatch, Webhook and SLA Testing
@@ -124,7 +124,7 @@ The nine eligible leads were successfully added to `Outreach_Queue`. The three i
 | Dispatch failure handling | No failures during simulation | PASS |
 | Email safety | No real emails sent | PASS |
 
-**Dispatch execution summary:**
+### Dispatch Execution Summary
 
 | Metric | Actual Result |
 |---|---:|
@@ -140,7 +140,7 @@ All nine outreach records were marked with `DRY_RUN_SIMULATED` in the queue.
 
 The `doPost(e)` function was tested using a synthetic partner reply event.
 
-**Sample event:**
+### Sample Event
 
 ```json
 {
@@ -153,83 +153,4 @@ The `doPost(e)` function was tested using a synthetic partner reply event.
 
 | Test | Expected Result | Result |
 |---|---|---|
-| JSON payload processing | Read incoming event data | PASS |
-| Token validation | Validate configured webhook token | PASS |
-| Event type processing | Process partner reply event | PASS |
-| Lead identification | Identify LEAD-001 | PASS |
-| Response status update | Update lead response status | PASS |
-| Test data restoration | Restore original lead data | PASS |
-
-The partner reply simulation completed successfully. Original lead data was restored after the test.
-
-Note: External webhook deployment and duplicate-event rejection through an external HTTP request have not yet been tested.
-
-## 9.6 SLA Escalation Tests
-
-The SLA monitoring function was tested using a synthetic lead record with a simulated dispatch timestamp older than 48 hours.
-
-| Test | Expected Result | Result |
-|---|---|---|
-| SLA threshold check | Detect a lead exceeding 48 hours | PASS |
-| Breach identification | Identify LEAD-001 | PASS |
-| Escalation record creation | Create a temporary escalation record | PASS |
-| Escalation digest | Prepare escalation summary in dry-run mode | PASS |
-| Original data restoration | Restore original lead information | PASS |
-
-**SLA test output:**
-
-- SLA check completed successfully.
-- One simulated SLA breach detected.
-- Escalation digest prepared in dry-run mode.
-- Original test data restored.
-- Temporary test escalation removed.
-
-## 9.7 Trigger Configuration
-
-The hourly SLA monitoring trigger was checked using `w2InstallSlaTrigger()`.
-
-**Result:** PASS — An hourly SLA trigger already existed.
-
-## 9.8 Execution Logs
-
-The `Week2_Run_Logs` sheet records execution metrics, including:
-
-- Timestamp
-- Function name
-- Total leads
-- Eligible leads
-- Processed records
-- Skipped records
-- Execution duration
-- Execution status
-- Additional details
-
-Successful execution records were generated for queue preparation, dispatch simulation, webhook processing, and SLA monitoring.
-
-## 9.9 Safety and Reliability
-
-Implemented controls:
-
-- `LockService` for execution locking.
-- Webhook token validation.
-- Duplicate outreach queue prevention.
-- Webhook event ID tracking.
-- MailApp quota checks before live sending.
-- Dry-run mode to prevent unintended emails.
-- Error handling and execution logging.
-- Temporary test data restoration.
-
-**Pending improvements:**
-
-- Exponential-backoff retry handling for safe retryable operations.
-- External webhook deployment and integration testing.
-- External duplicate-event rejection testing.
-- Controlled live-email testing after explicit authorization.
-
-## 9.10 Week 2 Conclusion
-
-The Week 2 implementation successfully demonstrated outreach queue preparation, dry-run dispatch, partner reply webhook processing, and 48-hour SLA breach detection using synthetic data.
-
-Nine eligible leads were processed without dispatch failures, and no real emails were sent. Webhook and SLA test data were restored after execution.
-
-The implementation extends the Week 1 lead-processing pipeline with outreach tracking, event-based updates, and SLA monitoring. External webhook deployment and additional resilience testing remain future improvements.
+|
