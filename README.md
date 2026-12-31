@@ -65,7 +65,7 @@ The scoring logic normalizes organization types to lowercase to ensure consisten
 - Daily execution limit.
 - Integration configuration through `PropertiesService`.
 - Execution logs and error handling.
-- Retry handling for configured external requests, where implemented.
+- Retry handling for certificate-source requests.
 
 ## 2. Google Sheets Structure
 
