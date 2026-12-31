@@ -1,5 +1,3 @@
-
-
 # B2B Lead Enrichment & Automated Verification Funnel
 
 A Google Sheets and Google Apps Script automation project developed as part of the 3SVK Ecosystem Platform internship.
@@ -431,4 +429,3 @@ External webhook deployment and HTTP testing, as well as exponential-backoff ret
 - [Week 1 – workflow.gs](https://github.com/ADVYTHA08/b2b-lead-automation/blob/main/workflow.gs)
 - [Week 2 – outreach_webhook_engine.gs](https://github.com/ADVYTHA08/b2b-lead-automation/blob/main/outreach_webhook_engine.gs)
 - [GitHub Repository](https://github.com/ADVYTHA08/b2b-lead-automation)
-
